@@ -106,6 +106,13 @@ return [
         'perimeters'             => 'Perímetros satélite',
         'perimetersActive'       => 'Ativos (últimas passagens)',
         'perimetersUncorrelated' => 'Detecções por confirmar',
+        'reference'              => 'Cartografia',
+    ],
+    'refloa' => [
+        'title'           => 'Regime Florestal (ICNF)',
+        'nationalForest'  => 'Mata Nacional',
+        'forestPerimeter' => 'Perímetro Florestal',
+        'otherArea'       => 'Outra área',
     ],
     'planes' => [
         'altitude' => 'Altitude',

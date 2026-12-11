@@ -106,6 +106,13 @@ return [
         'perimeters'             => 'Satellite perimeters',
         'perimetersActive'       => 'Active (latest passes)',
         'perimetersUncorrelated' => 'Unconfirmed detections',
+        'reference'              => 'Maps',
+    ],
+    'refloa' => [
+        'title'           => 'Forest Regime (ICNF)',
+        'nationalForest'  => 'National Forest',
+        'forestPerimeter' => 'Forest Perimeter',
+        'otherArea'       => 'Other area',
     ],
     'planes' => [
         'altitude' => 'Altitude',

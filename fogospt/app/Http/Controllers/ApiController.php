@@ -372,11 +372,45 @@ class ApiController extends Controller
      */
     public function getIpmaWms(Request $request)
     {
-        $allowed = [
+        return $this->proxyWms(
+            $request,
+            'https://mf2.ipma.pt/services/',
+            '/^(arome|lsasaf|ipma)\.[A-Za-z0-9_.,]+$/',
+            'ipma:wms:',
+            ['GetMap', 'GetLegendGraphic'],
+            ['REFERENCE_TIME', 'TIME']
+        );
+    }
+
+    /**
+     * Proxy for the ICNF GeoServer WMS, limited to the REFLOA (Regime
+     * Florestal) layer shown on the main map. The polygons change a few
+     * times a year at most, so tiles are cached like the IPMA ones (24 h).
+     */
+    public function getIcnfWms(Request $request)
+    {
+        return $this->proxyWms(
+            $request,
+            'https://si.icnf.pt/geoserverplinia/BDG/wms',
+            '/^BDG:refloa_rf$/',
+            'icnf:wms:',
+            ['GetMap', 'GetLegendGraphic']
+        );
+    }
+
+    /**
+     * Shared WMS proxy: whitelists the query, bounds the tile size and the
+     * layer names, and caches the PNG in Redis keyed by the normalised query
+     * string. Upstream failures return a transparent 1x1 tile that is not
+     * cached, so a flaky upstream never poisons the cache.
+     */
+    private function proxyWms(Request $request, string $upstream, string $layerPattern, string $cachePrefix, array $requests, array $extraParams = [])
+    {
+        $allowed = array_merge([
             'SERVICE','VERSION','REQUEST','LAYERS','STYLES','CRS','SRS','BBOX',
-            'WIDTH','HEIGHT','FORMAT','TRANSPARENT','REFERENCE_TIME','TIME',
+            'WIDTH','HEIGHT','FORMAT','TRANSPARENT',
             'LAYER','SLD_VERSION','STYLE','EXCEPTIONS',
-        ];
+        ], $extraParams);
         $allowedFlip = array_flip($allowed);
 
         $params = [];
@@ -388,7 +422,7 @@ class ApiController extends Controller
         }
 
         $req = isset($params['REQUEST']) ? $params['REQUEST'] : '';
-        if (!in_array($req, ['GetMap', 'GetLegendGraphic'], true)) {
+        if (!in_array($req, $requests, true)) {
             return response()->json(['error' => 'unsupported_request'], 400);
         }
         if (isset($params['FORMAT']) && $params['FORMAT'] !== 'image/png') {
@@ -408,15 +442,15 @@ class ApiController extends Controller
             }
         }
         $layerParam = $params['LAYERS'] ?? $params['LAYER'];
-        if (!preg_match('/^(arome|lsasaf|ipma)\.[A-Za-z0-9_.,]+$/', $layerParam)) {
+        if (!preg_match($layerPattern, $layerParam)) {
             return response()->json(['error' => 'bad_layer'], 400);
         }
 
-        // Stable, sorted query string for cache-key derivation. mf2 receives
-        // the same shape (leaflet sends mixed case; this normalises).
+        // Stable, sorted query string for cache-key derivation. Upstream
+        // receives the same shape (leaflet sends mixed case; this normalises).
         ksort($params);
         $canonical = http_build_query($params, '', '&', PHP_QUERY_RFC3986);
-        $cacheKey = 'ipma:wms:' . sha1($canonical);
+        $cacheKey = $cachePrefix . sha1($canonical);
 
         $cached = Redis::get($cacheKey);
         if ($cached !== null && $cached !== false) {
@@ -429,9 +463,8 @@ class ApiController extends Controller
             }
         }
 
-        // mf2 lowercases its param names but accepts uppercase. Forward what
-        // we whitelisted — drops anything unexpected.
-        $upstreamUrl = 'https://mf2.ipma.pt/services/?' . $canonical;
+        // Forward only what we whitelisted — drops anything unexpected.
+        $upstreamUrl = $upstream . '?' . $canonical;
 
         try {
             $client = new GuzzleHttp\Client(['connect_timeout' => 2, 'timeout' => 3]);
@@ -446,7 +479,7 @@ class ApiController extends Controller
 
         $contentType = $resp->getHeaderLine('Content-Type');
         if (stripos($contentType, 'image/png') === false) {
-            // mf2 returns XML ServiceExceptionReport on errors — do not cache.
+            // WMS servers return an XML ServiceExceptionReport on errors — do not cache.
             return $this->emptyWmsTile();
         }
 
