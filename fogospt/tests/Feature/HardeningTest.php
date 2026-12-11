@@ -100,6 +100,38 @@ class HardeningTest extends TestCase
     }
 
     #[Test]
+    public function icnf_wms_proxy_only_serves_the_refloa_layer(): void
+    {
+        $this->get('/v1/icnf-wms?REQUEST=GetMap&LAYERS=BDG:outra_camada&WIDTH=256&HEIGHT=256')
+            ->assertStatus(400)
+            ->assertJson(['error' => 'bad_layer']);
+        $this->get('/v1/icnf-wms?REQUEST=GetMap&LAYERS=BDG:refloa_rf,BDG:outra&WIDTH=256&HEIGHT=256')
+            ->assertStatus(400);
+        $this->get('/v1/icnf-wms?REQUEST=GetMap&LAYERS=BDG:refloa_rf&WIDTH=4096&HEIGHT=256')
+            ->assertStatus(400)
+            ->assertJson(['error' => 'bad_size']);
+        $this->get('/v1/icnf-wms?REQUEST=GetFeature&LAYERS=BDG:refloa_rf')
+            ->assertStatus(400)
+            ->assertJson(['error' => 'unsupported_request']);
+        $this->get('/v1/icnf-wms?REQUEST=GetMap&LAYERS=BDG:refloa_rf&FORMAT=application/json')
+            ->assertStatus(400)
+            ->assertJson(['error' => 'unsupported_format']);
+    }
+
+    #[Test]
+    public function map_translations_include_the_refloa_legend(): void
+    {
+        foreach (['pt', 'en', 'es'] as $locale) {
+            app()->setLocale($locale);
+            $this->assertIsString(__('js.panel.reference'));
+            $this->assertNotSame('js.refloa.title', __('js.refloa.title'));
+            foreach (['nationalForest', 'forestPerimeter', 'otherArea'] as $key) {
+                $this->assertNotSame("js.refloa.$key", __("js.refloa.$key"), "$locale: js.refloa.$key");
+            }
+        }
+    }
+
+    #[Test]
     public function responses_carry_security_headers(): void
     {
         $this->get('/pt/sobre')

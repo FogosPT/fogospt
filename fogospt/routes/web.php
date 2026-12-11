@@ -150,6 +150,7 @@ Route::group(['prefix' => 'v1', 'middleware' => 'throttle:300,1'], function () {
         ->middleware('throttle:30,1')
         ->name('getIpmaPoint');
     Route::get('/ipma-wms', [ApiController::class, 'getIpmaWms'])->name('getIpmaWms');
+    Route::get('/icnf-wms', [ApiController::class, 'getIcnfWms'])->name('getIcnfWms');
     Route::get('/ipma-value', [ApiController::class, 'getIpmaValue'])->name('getIpmaValue');
 });
 

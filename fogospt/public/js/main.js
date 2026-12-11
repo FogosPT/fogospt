@@ -229,6 +229,7 @@ $(document).ready(function () {
     panel.registerSection('lightning', tp.lightning || 'Trovoadas', 'checkbox');
     panel.registerSection('aerial', tp.aerial || 'Meios aéreos', 'radio');
     panel.registerSection('ipma', tp.ipma || 'Previsão IPMA', 'radio');
+    panel.registerSection('reference', tp.reference || 'Cartografia', 'checkbox');
 
     addRisk(mymap)
     mymap.on('click', function (e) {
@@ -721,6 +722,64 @@ $(document).ready(function () {
         }
     });
     new FogosRiskLegend().addTo(mymap);
+
+    // ICNF Regime Florestal (REFLOA): Matas Nacionais, Perímetros Florestais
+    // and other areas under the forest regime. Rendered by the ICNF GeoServer
+    // through our cached /v1/icnf-wms proxy; on by default at ICNF's request.
+    // zIndex 2 keeps it above the base map (and the IPMA overlays, zIndex 1)
+    // but below the fire markers, which live in the marker pane.
+    var refloaTexts = (window.trans && window.trans.refloa) || {};
+    var refloaLayer = L.tileLayer.wms('/v1/icnf-wms', {
+        layers: 'BDG:refloa_rf',
+        format: 'image/png',
+        transparent: true,
+        version: '1.1.1',
+        opacity: 0.45,
+        zIndex: 2,
+        attribution: 'Regime Florestal &copy; <a href="https://www.icnf.pt" target="_blank" rel="noopener">ICNF</a> (REFLOA)'
+    });
+    refloaLayer._isRefloa = true;
+
+    // Text legend (colours match the ICNF layer style) so the classes are
+    // not conveyed by colour alone. Visible only while the layer is on.
+    var FogosRefloaLegend = L.Control.extend({
+        options: { position: 'bottomleft' },
+        onAdd: function (map) {
+            var c = this._container = L.DomUtil.create('div', 'fogos-risk-legend fogos-refloa-legend');
+            c.setAttribute('role', 'group');
+            L.DomEvent.disableClickPropagation(c);
+            L.DomEvent.disableScrollPropagation(c);
+            this._map = map;
+            map.on('layeradd layerremove', this._refresh, this);
+            this._refresh();
+            return c;
+        },
+        _refresh: function () {
+            if (!this._map.hasLayer(refloaLayer)) {
+                this._container.style.display = 'none';
+                this._container.innerHTML = '';
+                return;
+            }
+            var title = refloaTexts.title || 'Regime Florestal (ICNF)';
+            var rows = [
+                { color: '#8c961c', label: refloaTexts.nationalForest || 'Mata Nacional' },
+                { color: '#00b050', label: refloaTexts.forestPerimeter || 'Perímetro Florestal' },
+                { color: '#99cc00', label: refloaTexts.otherArea || 'Outra área' }
+            ];
+            this._container.setAttribute('aria-label', title);
+            this._container.style.display = '';
+            this._container.innerHTML =
+                '<div class="fogos-risk-legend__title">' + escapeFireText(title) + '</div>' +
+                rows.map(function (r) {
+                    return '<div class="fogos-risk-legend__row">' +
+                        '<span class="fogos-risk-legend__swatch" style="background:' + r.color + '" aria-hidden="true"></span>' +
+                        '<span class="fogos-risk-legend__label">' + escapeFireText(r.label) + '</span>' +
+                        '</div>';
+                }).join('');
+        }
+    });
+    new FogosRefloaLegend().addTo(mymap);
+    panel.addItem('reference', 'refloa', refloaTexts.title || 'Regime Florestal (ICNF)', refloaLayer, true);
 
 
     // Lightning strikes (IPMA DEA feed, ~5-min refresh upstream). The full
