@@ -72,18 +72,18 @@ docker compose up -d                       # PHP-FPM on 127.0.0.1:9001, Redis, o
 
 cd fogospt
 docker run --rm -v "$PWD:/app" -w /app composer:2 install
-docker run --rm -v "$PWD:/app" -w /app php:8.3.36-fpm php artisan key:generate
+docker run --rm -v "$PWD:/app" -w /app php:8.3.38-fpm php artisan key:generate
 npm ci && npm run build                    # only when changing resources/assets/sass
 ```
 
 PHP-FPM has no web server in front of it in this compose file — point a local
 nginx at `127.0.0.1:9001`, or for quick local work run
-`docker run --rm -p 8091:8000 -v "$PWD:/app" -w /app php:8.3.36-fpm php artisan serve --host=0.0.0.0`.
+`docker run --rm -p 8091:8000 -v "$PWD:/app" -w /app php:8.3.38-fpm php artisan serve --host=0.0.0.0`.
 
 ### Tests
 
 ```bash
-docker run --rm -v "$PWD:/app" -w /app php:8.3.36-fpm php vendor/bin/phpunit
+docker run --rm -v "$PWD:/app" -w /app php:8.3.38-fpm php vendor/bin/phpunit
 npm run lint:js
 SMOKE_URL=http://127.0.0.1:8091 npm run test:smoke   # needs `npx playwright install chromium`
 ```
