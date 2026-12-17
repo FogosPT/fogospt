@@ -21,8 +21,8 @@ COPY fogospt/resources/assets ./resources/assets
 RUN mkdir -p public/css && npm run build
 
 # --- Runtime ----------------------------------------------------------------
-# Same pinned patch release as docker-compose.yml — never below 8.3.36.
-FROM php:8.3.36-fpm
+# Same pinned patch release as docker-compose.yml — never below 8.3.38.
+FROM php:8.3.38-fpm
 COPY assets/php/php.ini /usr/local/etc/php/conf.d/zz-fogospt.ini
 COPY assets/php/www.conf /usr/local/etc/php-fpm.d/zz-fogospt.conf
 
