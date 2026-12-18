@@ -9,6 +9,13 @@ services:
     container_name: fogospt
     hostname: fogospt
     restart: unless-stopped
+    # Docker's json-file driver never rotates by default; these two grew to
+    # 1.7 GB and 1 GB and helped fill the 31 GB host disk (Dec 2026).
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
     # Run PHP-FPM as the host user so storage/ and bootstrap/cache writes
     # land with sane ownership on the bind-mounted volume. UID/GID are
     # read from the project-level .env (see .env.example). Defaults to
@@ -73,6 +80,13 @@ services:
       context: ./assets/og-renderer
     container_name: og-renderer
     restart: unless-stopped
+    # Docker's json-file driver never rotates by default; these two grew to
+    # 1.7 GB and 1 GB and helped fill the 31 GB host disk (Dec 2026).
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
     # Run tini as PID 1. Node never reaps the Chrome subprocesses left behind
     # by each browser recycle (crashpad handler, zygotes, renderers); as
     # zombies they pile up until the PID limit is hit and every launch fails
