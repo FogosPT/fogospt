@@ -42,6 +42,8 @@ let browserPromise = null;
 let browserRenderCount = 0;
 let browserLaunchedAt = 0;
 let capFiresSinceSuccess = 0;
+let launchFailuresInARow = 0;
+const LAUNCH_FAILURES_BEFORE_EXIT = Number(process.env.LAUNCH_FAILURES_BEFORE_EXIT || 5);
 
 function browserIsAlive(b) {
     if (!b) return false;
@@ -85,8 +87,19 @@ async function getBrowser() {
             }
         });
         return b;
-    }).catch((err) => {
+    }).then((b) => {
+        launchFailuresInARow = 0;
+        return b;
+    }, (err) => {
         if (browserPromise === launch) browserPromise = null;
+        launchFailuresInARow++;
+        // If Chrome can't even be spawned (EAGAIN, ENOMEM) the container is
+        // beyond repair from inside. Exit so `restart: unless-stopped` gives
+        // us a clean PID namespace instead of 500-ing every card for weeks.
+        if (launchFailuresInARow >= LAUNCH_FAILURES_BEFORE_EXIT) {
+            app.log.fatal({ err: err.message, launchFailuresInARow }, 'browser keeps failing to launch, exiting');
+            setTimeout(() => process.exit(1), 100);
+        }
         throw err;
     });
     browserPromise = launch;
@@ -106,7 +119,28 @@ function swapBrowser(log, reason) {
     browserLaunchedAt = 0;
     capFiresSinceSuccess = 0;
     log.info({ rendered, ageMs, ...reason }, 'recycling browser');
-    stale.then((b) => b.close().catch(() => {})).catch(() => {});
+    stale.then((b) => closeOrKill(log, b)).catch(() => {});
+}
+
+// A wedged Chrome may never answer Browser.close, so the promise hangs and
+// the process (plus its renderer/crashpad children) lives on. Each recycle
+// then leaks one browser until the threads hit pids_limit and every launch
+// fails with `spawn … EAGAIN` (seen in prod Nov–Dec 2026). Give close() a
+// few seconds, then SIGKILL the process; tini reaps the children.
+const BROWSER_CLOSE_TIMEOUT_MS = Number(process.env.BROWSER_CLOSE_TIMEOUT_MS || 5000);
+
+async function closeOrKill(log, b) {
+    const proc = typeof b.process === 'function' ? b.process() : null;
+    let timer;
+    const closed = await Promise.race([
+        b.close().then(() => true, () => false),
+        new Promise((resolve) => { timer = setTimeout(() => resolve(false), BROWSER_CLOSE_TIMEOUT_MS); }),
+    ]);
+    clearTimeout(timer);
+    if (!closed && proc && proc.exitCode === null && !proc.killed) {
+        log.warn({ pid: proc.pid }, 'browser close timed out, sending SIGKILL');
+        try { proc.kill('SIGKILL'); } catch (e) { /* already gone */ }
+    }
 }
 
 // Called when a render completes and the slot pool drops to idle. Recycle
@@ -154,14 +188,18 @@ function releaseSlot() {
     }
 }
 
-app.get('/health', async () => ({
-    ok: true,
-    activeRenders,
-    queued: waiters.length,
-    browserRenderCount,
-    browserAgeMs: browserLaunchedAt > 0 ? Date.now() - browserLaunchedAt : 0,
-    capFiresSinceSuccess,
-}));
+app.get('/health', async (req, reply) => {
+    const ok = launchFailuresInARow === 0;
+    return reply.code(ok ? 200 : 503).send({
+        ok,
+        activeRenders,
+        queued: waiters.length,
+        browserRenderCount,
+        browserAgeMs: browserLaunchedAt > 0 ? Date.now() - browserLaunchedAt : 0,
+        capFiresSinceSuccess,
+        launchFailuresInARow,
+    });
+});
 
 async function renderPngInner(log, state, { html, w, h }) {
     try {
