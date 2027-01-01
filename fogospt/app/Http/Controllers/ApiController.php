@@ -35,7 +35,7 @@ class ApiController extends Controller
 
     /**
      * Shared Redis-backed cache for the NASA FIRMS hotspot feeds. The upstream
-     * CSV at fogos.icnf.pt is slow and the response is identical for every
+     * CSV is slow and the response is identical for every
      * visitor, so we serve the cached JSON for 18 min and let the browser
      * reuse it for the same window via Cache-Control.
      */
