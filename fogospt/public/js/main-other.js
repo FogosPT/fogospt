@@ -366,7 +366,7 @@ function addVIIRSPoint(data, mymap) {
 
     var date = data.acq_date + ' ' + data.acq_time.substr(0, 2) + ':' + data.acq_time.substr(2);
 
-    date = moment.utc(data).local().format('DD-MM-YYYY HH:mm');
+    date = moment.utc(date).local().format('DD-MM-YYYY HH:mm');
     var content = '<p>Date: ' + date + '</p><p>Confiança: ' + confidence + '</p>';
     marker.bindPopup(content);
 
